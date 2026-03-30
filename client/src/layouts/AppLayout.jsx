@@ -28,13 +28,13 @@ export default function AppLayout() {
   return (
     <div className={`min-h-screen flex flex-col ${isDarkMode ? 'bg-gray-900' : 'bg-stone-50'}`}>
       {/* Header */}
-      <header className={`text-white shadow-lg ${isDarkMode ? 'bg-gray-900' : 'bg-stone-800'}`}>
+      <header className={`fixed top-0 left-0 w-full z-50 text-white shadow-lg ${isDarkMode ? 'bg-gray-900' : 'bg-stone-800'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             {/* Logo */}
             <div className="flex items-center">
               <NavLink to="/" className="text-2xl font-bold text-amber-400 hover:text-amber-300 transition-colors">
-                📚 E-Library
+                📚 Read Realm
               </NavLink>
             </div>
 
@@ -171,20 +171,9 @@ export default function AppLayout() {
       </header>
 
       {/* Main Content */}
-      <main className={`flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 ${isDarkMode ? 'text-white bg-gray-900' : 'text-gray-900 bg-stone-50'}`}>
+      <main className={`flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-8 ${isDarkMode ? 'text-white bg-gray-900' : 'text-gray-900 bg-stone-50'}`}>
         <Outlet />
-      </main>
-
-      {/* Footer */}
-      <footer className={`border-t ${isDarkMode ? 'border-gray-700 bg-gray-800/50' : 'border-gray-200 bg-white/50'} backdrop-blur-sm`}>
-        <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-sm ${isDarkMode ? 'text-gray-300' : 'text-gray-600'} flex items-center justify-between`}>
-          <div className="text-left">
-            <p>© 2025 Developer Viewpoint. All rights reserved.</p>
-            <p className="mt-0.5">Free source code available on GitHub (MIT Licensed).</p>
-          </div>
-          <p className="text-right">Developed by <span className="font-semibold">Anshul</span>.</p>
-        </div>
-      </footer>
+      </main>    
     </div>
   );
 }

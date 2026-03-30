@@ -1,10 +1,22 @@
-const router = require('express').Router();
-const { signup, login, me, logout, signupValidators, loginValidators } = require('../controllers/authController');
-const { auth } = require('../middleware/auth');
+const express = require('express');
+const router = express.Router();
+const authController = require('../controllers/authController');
+const authMiddleware = require('../middleware/auth');
 
-router.post('/signup', signupValidators, signup);
-router.post('/login', loginValidators, login);
-router.get('/me', auth, me);
-router.post('/logout', auth, logout);
+// =============================
+// AUTH ROUTES
+// =============================
+
+// User Registration
+router.post('/signup', authController.signupValidators, authController.signup);
+
+// User Login
+router.post('/login', authController.loginValidators, authController.login);
+
+// Get current logged-in user
+router.get('/me', authMiddleware, authController.me);
+
+// User Logout
+router.post('/logout', authController.logout);
 
 module.exports = router;

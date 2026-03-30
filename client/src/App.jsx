@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import useAuth from './context/authStore';
 import AppLayout from './layouts/AppLayout';
@@ -10,10 +10,23 @@ import Admin from './pages/Admin';
 import Auth from './pages/Auth';
 import ResourceDetail from './pages/ResourceDetail';
 
+function ProtectedRoute({ children }) {
+  const { user, token, initialized } = useAuth();
+
+  if (!initialized) {
+    return <div className="p-8 text-center">Loading...</div>;
+  }
+
+  if (!user || !token) {
+    return <Navigate to="/auth" replace />;
+  }
+
+  return children;
+}
+
 export default function App() {
   const { init } = useAuth();
 
-  // Initialize authentication state on app load
   useEffect(() => {
     init();
   }, [init]);
@@ -23,16 +36,46 @@ export default function App() {
       <Routes>
         <Route path="/" element={<AppLayout />}>
           <Route index element={<Browse />} />
-          <Route path="upload" element={<Upload />} />
-          <Route path="bookmarks" element={<Bookmarks />} />
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="admin" element={<Admin />} />
-          <Route path="resource/:id" element={<ResourceDetail />} />
           <Route path="auth" element={<Auth />} />
+          <Route path="resource/:id" element={<ResourceDetail />} />
+
+          <Route
+            path="upload"
+            element={
+              <ProtectedRoute>
+                <Upload />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="bookmarks"
+            element={
+              <ProtectedRoute>
+                <Bookmarks />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="admin"
+            element={
+              <ProtectedRoute>
+                <Admin />
+              </ProtectedRoute>
+            }
+          />
         </Route>
       </Routes>
     </BrowserRouter>
   );
 }
-
-

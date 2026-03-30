@@ -1,224 +1,330 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import useAuth from '../context/authStore';
-import useTheme from '../context/themeStore';
-import ResourceCard from '../components/ResourceCard';
+import { useEffect, useMemo, useState } from "react";
+import axios from "axios";
+import { Bookmark, X, Star, Download } from "lucide-react";
+import { Link } from "react-router-dom";
 
-export default function Bookmarks(){
-  const { user } = useAuth();
-  const { isDarkMode } = useTheme();
-  const navigate = useNavigate();
-  const [bookmarks, setBookmarks] = useState([]);
+const API = "http://localhost:5000/api";
+
+export default function Bookmarks() {
+  const [items, setItems] = useState([]);
+  const [filter, setFilter] = useState("All Resources");
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('all'); // all, subjects, recent
 
-  useEffect(() => {
-    if (!user) {
-      navigate('/auth');
-      return;
-    }
-    fetchBookmarks();
-  }, [user, navigate]);
+  const token = localStorage.getItem("token");
 
   const fetchBookmarks = async () => {
     try {
-      const response = await fetch('/api/bookmarks');
-      if (response.ok) {
-        const data = await response.json();
-        setBookmarks(data);
+      setLoading(true);
+
+      const res = await axios.get(`${API}/bookmarks`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      console.log("Bookmarks API response:", res.data);
+
+      if (Array.isArray(res.data)) {
+        const normalized = res.data.map((item) => {
+          const r = item.resource || item.resourceId || {};
+
+          return {
+            ...item,
+            resource: {
+              _id: r._id || item.resourceId || "",
+              title: r.title || item.title || "Untitled Resource",
+              description:
+                r.description ||
+                item.description ||
+                "No description available",
+              subject: r.subject || item.subject || "General",
+              tags: r.tags || item.tags || [],
+              status: r.status || item.status || "pending",
+              downloadsCount: r.downloadsCount || item.downloadsCount || 0,
+              averageRating: r.averageRating || item.averageRating || 0,
+              ratingsCount: r.ratingsCount || item.ratingsCount || 0,
+              createdAt: r.createdAt || item.createdAt || null,
+              uploadedBy: r.uploadedBy || item.uploadedBy || null,
+              fileUrl: r.fileUrl || item.fileUrl || "",
+              filePath: r.filePath || item.filePath || "",
+            },
+          };
+        });
+
+        setItems(normalized);
+      } else {
+        setItems([]);
       }
-    } catch (error) {
-      console.error('Error fetching bookmarks:', error);
+    } catch (err) {
+      console.error("Fetch bookmarks error:", err);
+      setItems([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const removeBookmark = async (resourceId) => {
+  useEffect(() => {
+    fetchBookmarks();
+  }, []);
+
+  const removeBookmark = async (bookmarkId) => {
     try {
-      const response = await fetch('/api/bookmarks', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resourceId })
+      await axios.delete(`${API}/bookmarks/${bookmarkId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       });
-      
-      if (response.ok) {
-        setBookmarks(bookmarks.filter(b => b.resourceId._id !== resourceId));
-      }
-    } catch (error) {
-      console.error('Error removing bookmark:', error);
+
+      setItems((prev) => prev.filter((item) => item._id !== bookmarkId));
+    } catch (err) {
+      console.error("Remove bookmark error:", err);
     }
   };
 
-  const getFilteredBookmarks = () => {
-    let filtered = [...bookmarks];
-    
-    switch (filter) {
-      case 'recent':
-        filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-        break;
-      case 'subjects':
-        filtered.sort((a, b) => a.resourceId.subject.localeCompare(b.resourceId.subject));
-        break;
-      default:
-        break;
-    }
-    
-    return filtered;
-  };
+  const safeItems = Array.isArray(items) ? items : [];
 
-  const getSubjects = () => {
-    const subjects = [...new Set(bookmarks.map(b => b.resourceId.subject))];
-    return subjects.sort();
-  };
+  const filteredItems = useMemo(() => {
+    if (filter === "All Resources") return safeItems;
 
-  if (!user) return null;
+    return safeItems.filter((item) => {
+      const subject = item?.resource?.subject || "";
+      return subject.toLowerCase() === filter.toLowerCase();
+    });
+  }, [safeItems, filter]);
+
+  const totalResources = safeItems.length;
+
+  const subjectsCount = new Set(
+    safeItems.map((item) => item?.resource?.subject).filter(Boolean)
+  ).size;
+
+  const approvedCount = safeItems.filter(
+    (item) => item?.resource?.status === "approved"
+  ).length;
+
+  const pendingCount = safeItems.filter(
+    (item) => item?.resource?.status === "pending"
+  ).length;
+
+  const uniqueSubjects = [
+    "All Resources",
+    ...new Set(safeItems.map((item) => item?.resource?.subject).filter(Boolean)),
+  ];
+
+  const formatDate = (date) => {
+    if (!date) return null;
+    const d = new Date(date);
+    if (isNaN(d.getTime())) return null;
+    return d.toLocaleDateString("en-GB");
+  };
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <div className={`text-lg ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>Loading your shelf...</div>
+      <div className="min-h-screen flex items-center justify-center text-lg font-semibold text-slate-700">
+        Loading My Shelf...
       </div>
     );
   }
 
-  const filteredBookmarks = getFilteredBookmarks();
-  const subjects = getSubjects();
-
   return (
-    <div>
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className={`text-3xl font-bold mb-2 ${isDarkMode ? 'text-white' : 'text-stone-800'}`}>My Shelf</h1>
-        <p className={isDarkMode ? 'text-gray-300' : 'text-stone-600'}>Your personal collection of saved resources</p>
-      </div>
+    <div className="min-h-screen bg-[#f8f9fb] px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-4xl md:text-5xl font-extrabold text-slate-900 tracking-tight">
+            My Shelf
+          </h1>
+          <p className="text-slate-600 text-base md:text-lg mt-2">
+            Your personal collection of saved resources
+          </p>
+        </div>
 
-      {/* Stats and Filters */}
-      <div className={`rounded-xl shadow-lg p-6 mb-8 border ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-stone-200'}`}>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-          <div className="text-center">
-            <div className="text-3xl font-bold text-amber-600">{bookmarks.length}</div>
-            <div className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>Total Resources</div>
-          </div>
-          <div className="text-center">
-            <div className="text-3xl font-bold text-stone-600">{subjects.length}</div>
-            <div className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>Subjects</div>
-          </div>
-          <div className="text-center">
-            <div className="text-3xl font-bold text-stone-600">
-              {bookmarks.filter(b => b.resourceId.status === 'approved').length}
+        {/* Stats Card */}
+        <div className="bg-white rounded-3xl shadow-sm border border-gray-200 px-6 py-8 md:px-10 md:py-10 mb-10">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center mb-8">
+            <div>
+              <p className="text-4xl md:text-5xl font-bold text-orange-500">
+                {totalResources}
+              </p>
+              <p className="text-slate-700 mt-2 text-base md:text-lg">
+                Total Resources
+              </p>
             </div>
-            <div className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>Approved</div>
-          </div>
-          <div className="text-center">
-            <div className="text-3xl font-bold text-stone-600">
-              {bookmarks.filter(b => b.resourceId.status === 'pending').length}
+            <div>
+              <p className="text-4xl md:text-5xl font-bold text-slate-700">
+                {subjectsCount}
+              </p>
+              <p className="text-slate-700 mt-2 text-base md:text-lg">
+                Subjects
+              </p>
             </div>
-            <div className={`text-sm ${isDarkMode ? 'text-gray-300' : 'text-stone-600'}`}>Pending</div>
+            <div>
+              <p className="text-4xl md:text-5xl font-bold text-slate-700">
+                {approvedCount}
+              </p>
+              <p className="text-slate-700 mt-2 text-base md:text-lg">
+                Approved
+              </p>
+            </div>
+            <div>
+              <p className="text-4xl md:text-5xl font-bold text-slate-700">
+                {pendingCount}
+              </p>
+              <p className="text-slate-700 mt-2 text-base md:text-lg">
+                Pending
+              </p>
+            </div>
+          </div>
+
+          {/* Filter */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <label className="text-2xl font-semibold text-slate-800">
+              Sort by:
+            </label>
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="w-full sm:w-[240px] border border-orange-300 rounded-2xl px-5 py-3 text-lg bg-white outline-none focus:ring-2 focus:ring-orange-300"
+            >
+              {uniqueSubjects.map((subject, index) => (
+                <option key={index} value={subject}>
+                  {subject}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
-        {/* Filter Controls */}
-        <div className="flex flex-wrap items-center gap-4">
-          <label className={`text-sm font-medium ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>Sort by:</label>
-          <select 
-            className={`px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-stone-300 text-gray-900'}`}
-            value={filter}
-            onChange={e => setFilter(e.target.value)}
-          >
-            <option value="all">All Resources</option>
-            <option value="recent">Recently Added</option>
-            <option value="subjects">By Subject</option>
-          </select>
-        </div>
-      </div>
+        {/* Empty State */}
+        {filteredItems.length === 0 ? (
+          <div className="bg-white rounded-3xl shadow-md border border-gray-200 p-14 text-center">
+            <Bookmark className="mx-auto text-gray-400 mb-5" size={56} />
+            <h2 className="text-3xl font-bold text-slate-800 mb-3">
+              Your shelf is empty
+            </h2>
+            <p className="text-slate-500 text-lg mb-8">
+              Start building your personal library by bookmarking useful resources
+            </p>
+            <Link
+              to="/"
+              className="inline-block bg-orange-500 hover:bg-orange-600 text-white px-8 py-3 rounded-2xl text-lg font-semibold transition"
+            >
+              Browse Library
+            </Link>
+          </div>
+        ) : (
+          <>
+            {/* Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {filteredItems.map((item) => {
+                const r = item?.resource || {};
 
-      {/* Content */}
-      {bookmarks.length === 0 ? (
-        <div className="text-center py-16 bg-white rounded-xl shadow border border-stone-200">
-          <svg className="mx-auto h-16 w-16 text-stone-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-          </svg>
-          <h3 className="text-lg font-medium text-stone-800 mb-2">Your shelf is empty</h3>
-          <p className="text-stone-600 mb-6">Start building your personal library by bookmarking resources you find useful</p>
-          <button
-            onClick={() => navigate('/')}
-            className="px-6 py-3 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors"
-          >
-            Browse Library
-          </button>
-        </div>
-      ) : (
-        <div>
-          {/* Subject Breakdown */}
-          {filter === 'subjects' && (
-            <div className="mb-8">
-              <h2 className="text-xl font-semibold text-stone-800 mb-4">Organized by Subject</h2>
-              <div className="space-y-6">
-                {subjects.map(subject => {
-                  const subjectBookmarks = bookmarks.filter(b => b.resourceId.subject === subject);
-                  return (
-                    <div key={subject} className="bg-white rounded-xl shadow border border-stone-200 overflow-hidden">
-                      <div className="bg-stone-50 px-6 py-4 border-b border-stone-200">
-                        <h3 className="text-lg font-semibold text-stone-800">{subject}</h3>
-                        <p className="text-sm text-stone-600">{subjectBookmarks.length} resources</p>
+                return (
+                  <div
+                    key={item?._id}
+                    className="group relative bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-lg hover:-translate-y-1 transition-all duration-300 flex flex-col min-h-[390px]"
+                  >
+                    {/* Remove Button */}
+                    <button
+                      onClick={() => removeBookmark(item?._id)}
+                      className="absolute top-4 right-4 bg-red-500 hover:bg-red-600 text-white w-9 h-9 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200 z-10 shadow flex items-center justify-center"
+                      title="Remove from shelf"
+                    >
+                      <X size={16} strokeWidth={3} />
+                    </button>
+
+                    {/* Card Content */}
+                    <div className="p-6 flex-1 flex flex-col">
+                      {/* Top row */}
+                      <div className="flex items-center justify-between mb-4">
+                        <span
+                          className={`text-xs font-semibold px-3 py-1 rounded-full ${
+                            r.status === "approved"
+                              ? "bg-green-100 text-green-700"
+                              : "bg-yellow-100 text-yellow-700"
+                          }`}
+                        >
+                          {r.status === "approved" ? "Approved" : "Pending"}
+                        </span>
+
+                        <span className="text-sm text-slate-500">
+                          {formatDate(r.createdAt) || "N/A"}
+                        </span>
                       </div>
-                      <div className="p-6">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                          {subjectBookmarks.map(bookmark => (
-                            <div key={bookmark._id} className="relative group">
-                              <div className="relative">
-                                <ResourceCard r={bookmark.resourceId} />
-                                <button
-                                  onClick={() => removeBookmark(bookmark.resourceId._id)}
-                                  className="absolute top-2 right-2 p-1 bg-red-500 text-white rounded-full hover:bg-red-600 transition-colors z-10"
-                                  title="Remove from shelf"
-                                >
-                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                  </svg>
-                                </button>
-                              </div>
-                              <div className="mt-2 text-xs text-stone-500 text-center">
-                                Added {new Date(bookmark.createdAt).toLocaleDateString()}
-                              </div>
+
+                      {/* Title */}
+                      <h3 className="text-[17px] md:text-[18px] font-bold text-slate-900 leading-8 mb-4 min-h-[64px]">
+                        {r.title || "Untitled Resource"}
+                      </h3>
+
+                      {/* Subject */}
+                      <div className="mb-4">
+                        <span className="bg-yellow-100 text-yellow-700 text-sm font-medium px-4 py-1.5 rounded-full">
+                          {r.subject || "General"}
+                        </span>
+                      </div>
+
+                      {/* Description */}
+                      <p className="text-slate-600 text-[15px] leading-7 min-h-[88px] mb-4">
+                        {r.description || "No description available"}
+                      </p>
+
+                      {/* Tags */}
+                      <div className="flex flex-wrap gap-2 min-h-[42px] mb-4">
+                        {Array.isArray(r.tags) && r.tags.length > 0 ? (
+                          <>
+                            {r.tags.slice(0, 3).map((tag, index) => (
+                              <span
+                                key={index}
+                                className="text-[11px] bg-slate-100 text-slate-500 px-2.5 py-1 rounded-full font-medium"
+                              >
+                                #{tag}
+                              </span>
+                            ))}
+                            {r.tags.length > 3 && (
+                              <span className="text-[11px] bg-slate-100 text-slate-500 px-2.5 py-1 rounded-full font-medium">
+                                +{r.tags.length - 3}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-sm text-slate-400">No tags</span>
+                        )}
+                      </div>
+
+                      <div className="mt-auto">
+                        <div className="border-t pt-4">
+                          <div className="flex items-center justify-between text-slate-600 text-sm mb-3">
+                            <div className="flex items-center gap-2">
+                              <Star
+                                size={15}
+                                className="fill-yellow-400 text-yellow-400"
+                              />
+                              <span>
+                                {Number(r.averageRating || 0).toFixed(1)} (
+                                {r.ratingsCount || 0})
+                              </span>
                             </div>
-                          ))}
+
+                            <div className="flex items-center gap-2">
+                              <Download size={15} />
+                              <span>{r.downloadsCount || 0}</span>
+                            </div>
+                          </div>
+
+                          <div className="text-center text-sm text-slate-500">
+                            Added {formatDate(item?.addedAt || r?.createdAt) || "Recently"}
+                          </div>
                         </div>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Standard Grid View */}
-          {filter !== 'subjects' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-              {filteredBookmarks.map(bookmark => (
-                <div key={bookmark._id} className="relative group">
-                  <div className="relative">
-                    <ResourceCard r={bookmark.resourceId} />
-                    <button
-                      onClick={() => removeBookmark(bookmark.resourceId._id)}
-                      className="absolute top-2 right-2 p-2 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 hover:bg-red-600 transition-all duration-200 z-10"
-                      title="Remove from shelf"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
                   </div>
-                  <div className="mt-2 text-xs text-stone-500 text-center">
-                    Added {new Date(bookmark.createdAt).toLocaleDateString()}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
-          )}
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

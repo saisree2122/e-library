@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import ResourceCard from '../components/ResourceCard';
 import useTheme from '../context/themeStore';
 
-export default function Browse(){
+export default function Browse() {
   const { isDarkMode } = useTheme();
   const [items, setItems] = useState([]);
   const [filteredItems, setFilteredItems] = useState([]);
@@ -24,30 +24,48 @@ export default function Browse(){
 
   const fetchResources = async () => {
     try {
-      const response = await fetch('/api/resources');
+      const response = await fetch('http://localhost:5000/api/resources');
       const data = await response.json();
-      setItems(data);
-      
-      // Extract unique subjects
-      const uniqueSubjects = [...new Set(data.map(item => item.subject))].sort();
+
+      console.log('API Response:', data);
+
+      // Safely extract array from API response
+      let resources = [];
+
+      if (Array.isArray(data)) {
+        resources = data;
+      } else if (Array.isArray(data.resources)) {
+        resources = data.resources;
+      } else if (Array.isArray(data.items)) {
+        resources = data.items;
+      } else {
+        resources = [];
+      }
+
+      setItems(resources);
+
+      // Extract unique subjects safely
+      const uniqueSubjects = [...new Set(resources.map(item => item.subject).filter(Boolean))].sort();
       setSubjects(uniqueSubjects);
     } catch (error) {
       console.error('Error fetching resources:', error);
+      setItems([]);
+      setSubjects([]);
     } finally {
       setLoading(false);
     }
   };
 
   const applyFilters = () => {
-    let filtered = [...items];
+    let filtered = Array.isArray(items) ? [...items] : [];
 
     // Search filter
     if (q.trim()) {
       const searchTerm = q.toLowerCase();
-      filtered = filtered.filter(item => 
-        item.title.toLowerCase().includes(searchTerm) ||
+      filtered = filtered.filter(item =>
+        item.title?.toLowerCase().includes(searchTerm) ||
         item.description?.toLowerCase().includes(searchTerm) ||
-        item.subject.toLowerCase().includes(searchTerm) ||
+        item.subject?.toLowerCase().includes(searchTerm) ||
         item.tags?.some(tag => tag.toLowerCase().includes(searchTerm))
       );
     }
@@ -65,11 +83,11 @@ export default function Browse(){
     // Sorting
     filtered.sort((a, b) => {
       let aValue, bValue;
-      
+
       switch (sortBy) {
         case 'title':
-          aValue = a.title.toLowerCase();
-          bValue = b.title.toLowerCase();
+          aValue = a.title?.toLowerCase() || '';
+          bValue = b.title?.toLowerCase() || '';
           break;
         case 'downloadsCount':
           aValue = a.downloadsCount || 0;
@@ -81,8 +99,8 @@ export default function Browse(){
           break;
         case 'createdAt':
         default:
-          aValue = new Date(a.createdAt);
-          bValue = new Date(b.createdAt);
+          aValue = new Date(a.createdAt || 0);
+          bValue = new Date(b.createdAt || 0);
           break;
       }
 
@@ -116,8 +134,12 @@ export default function Browse(){
     <div>
       {/* Header */}
       <div className="mb-8">
-        <h1 className={`text-3xl font-bold mb-2 ${isDarkMode ? 'text-white' : 'text-stone-800'}`}>Browse Library</h1>
-        <p className={isDarkMode ? 'text-gray-300' : 'text-stone-600'}>Discover and explore educational resources shared by our community</p>
+        <h1 className={`text-3xl font-bold mb-2 ${isDarkMode ? 'text-white' : 'text-stone-800'}`}>
+          Browse Library
+        </h1>
+        <p className={isDarkMode ? 'text-gray-300' : 'text-stone-600'}>
+          Discover and explore educational resources shared by our community
+        </p>
       </div>
 
       {/* Search and Filters */}
@@ -125,19 +147,23 @@ export default function Browse(){
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-6">
           {/* Search */}
           <div className="lg:col-span-2">
-            <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>Search Resources</label>
-            <input 
+            <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>
+              Search Resources
+            </label>
+            <input
               className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white placeholder-gray-400' : 'bg-white border-stone-300 text-gray-900 placeholder-gray-500'}`}
               placeholder="Search titles, descriptions, subjects, tags..."
-              value={q} 
-              onChange={e => setQ(e.target.value)} 
+              value={q}
+              onChange={e => setQ(e.target.value)}
             />
           </div>
 
           {/* Subject Filter */}
           <div>
-            <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>Subject</label>
-            <select 
+            <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>
+              Subject
+            </label>
+            <select
               className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-stone-300 text-gray-900'}`}
               value={selectedSubject}
               onChange={e => setSelectedSubject(e.target.value)}
@@ -151,8 +177,10 @@ export default function Browse(){
 
           {/* Status Filter */}
           <div>
-            <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>Status</label>
-            <select 
+            <label className={`block text-sm font-medium mb-2 ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>
+              Status
+            </label>
+            <select
               className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-stone-300 text-gray-900'}`}
               value={selectedStatus}
               onChange={e => setSelectedStatus(e.target.value)}
@@ -168,8 +196,10 @@ export default function Browse(){
         {/* Sort and Clear */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <label className={`text-sm font-medium ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>Sort by:</label>
-            <select 
+            <label className={`text-sm font-medium ${isDarkMode ? 'text-gray-300' : 'text-stone-700'}`}>
+              Sort by:
+            </label>
+            <select
               className={`px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent ${isDarkMode ? 'bg-gray-700 border-gray-600 text-white' : 'bg-white border-stone-300 text-gray-900'}`}
               value={sortBy}
               onChange={e => setSortBy(e.target.value)}
@@ -179,7 +209,7 @@ export default function Browse(){
               <option value="downloadsCount">Downloads</option>
               <option value="rating">Rating</option>
             </select>
-            
+
             <button
               onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
               className={`px-3 py-2 border rounded-lg transition-colors ${isDarkMode ? 'border-gray-600 hover:bg-gray-700 text-white' : 'border-stone-300 hover:bg-stone-50 text-gray-900'}`}

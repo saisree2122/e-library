@@ -4,97 +4,107 @@ import Cookies from 'js-cookie';
 
 const useAuth = create((set, get) => ({
   user: null,
-  token: Cookies.get('token') || null,
+  token: Cookies.get('token') || localStorage.getItem('token') || null,
   loading: false,
   initialized: false,
-  
+
   // Initialize auth state
   init: async () => {
-    // Try to get token from cookie
-    let token = Cookies.get('token');
+    let token = Cookies.get('token') || localStorage.getItem('token');
     console.log('Initializing auth with token:', token ? 'exists' : 'none');
-    
-    // If no token in cookie, try to get from localStorage as fallback
+
     if (!token) {
-      token = localStorage.getItem('token');
-      if (token) {
-        console.log('Found token in localStorage, setting cookie');
-        Cookies.set('token', token, { expires: 7 });
-      }
+      set({ initialized: true, user: null, token: null });
+      return;
     }
-    
-    if (token) {
-      set({ loading: true });
-      try {
-        const { data } = await api.get('/auth/me');
-        console.log('Auth init successful, user:', data);
-        // Store in both cookie and localStorage for redundancy
-        Cookies.set('token', token, { expires: 7 });
-        localStorage.setItem('token', token);
-        set({ user: data, token, loading: false, initialized: true });
-      } catch (error) {
-        console.log('Auth init failed:', error.response?.status, error.message);
-        // Token is invalid, remove it from both places
-        Cookies.remove('token');
-        localStorage.removeItem('token');
-        set({ user: null, token: null, loading: false, initialized: true });
-      }
-    } else {
-      console.log('No token found, setting initialized to true');
-      set({ initialized: true });
+
+    set({ loading: true });
+
+    try {
+      const { data } = await api.get('/auth/me');
+      console.log('Auth init successful:', data);
+
+      Cookies.set('token', token, { expires: 7 });
+      localStorage.setItem('token', token);
+
+      set({
+        user: data,
+        token,
+        loading: false,
+        initialized: true,
+      });
+    } catch (error) {
+      console.log('Auth init failed:', error.response?.data || error.message);
+
+      Cookies.remove('token');
+      localStorage.removeItem('token');
+
+      set({
+        user: null,
+        token: null,
+        loading: false,
+        initialized: true,
+      });
     }
   },
 
   async login(email, password) {
     set({ loading: true });
+
     try {
       const { data } = await api.post('/auth/login', { email, password });
-      console.log('Login successful, data:', data);
-      
-      // Store token in both cookie and localStorage for redundancy
-      Cookies.set('token', data.token, { expires: 7 }); // 7 days
+      console.log('Login successful:', data);
+
+      Cookies.set('token', data.token, { expires: 7 });
       localStorage.setItem('token', data.token);
-      console.log('Token stored in cookie:', Cookies.get('token'));
-      console.log('Token stored in localStorage:', localStorage.getItem('token'));
-      
-      // Set user data
-      set({ 
-        user: data.user, 
-        token: data.token, 
-        loading: false 
+
+      set({
+        user: data.user,
+        token: data.token,
+        loading: false,
+        initialized: true,
       });
-      
-      return true;
+
+      return { success: true, user: data.user };
     } catch (error) {
-      console.error('Login error:', error);
+      console.error('Login error:', error.response?.data || error.message);
+
       set({ loading: false });
-      return false;
+
+      return {
+        success: false,
+        message: error.response?.data?.message || 'Login failed',
+      };
     }
   },
 
   async signup(payload) {
     set({ loading: true });
+
     try {
       const { data } = await api.post('/auth/signup', payload);
-      
-      // After signup, automatically login
-      if (data.token) {
-        Cookies.set('token', data.token, { expires: 7 });
-        localStorage.setItem('token', data.token);
-        set({ 
-          user: data.user, 
-          token: data.token, 
-          loading: false 
-        });
-        return true;
-      }
-      
-      set({ loading: false });
-      return true;
+      console.log('Signup successful:', data);
+
+      Cookies.set('token', data.token, { expires: 7 });
+      localStorage.setItem('token', data.token);
+
+      set({
+        user: data.user,
+        token: data.token,
+        loading: false,
+        initialized: true,
+      });
+
+      return { success: true, user: data.user };
     } catch (error) {
-      console.error('Signup error:', error);
+      console.error('Signup error:', error.response?.data || error.message);
+
       set({ loading: false });
-      return false;
+
+      return {
+        success: false,
+        message: error.response?.data?.message || 'Signup failed',
+      };
     }
   },
 
@@ -104,10 +114,11 @@ const useAuth = create((set, get) => ({
       set({ user: data });
       return data;
     } catch (error) {
-      console.error('Fetch me error:', error);
-      // If fetch fails, clear invalid token
+      console.error('Fetch me error:', error.response?.data || error.message);
+
       Cookies.remove('token');
       localStorage.removeItem('token');
+
       set({ user: null, token: null });
       return null;
     }
@@ -117,22 +128,26 @@ const useAuth = create((set, get) => ({
     try {
       await api.post('/auth/logout');
     } catch (error) {
-      console.error('Logout error:', error);
+      console.error('Logout error:', error.response?.data || error.message);
     }
-    
-    // Clear everything
+
     Cookies.remove('token');
     localStorage.removeItem('token');
-    set({ user: null, token: null });
+
+    set({
+      user: null,
+      token: null,
+      initialized: true,
+    });
+
+    window.location.href = '/auth';
   },
 
-  // Check if user is authenticated
   isAuthenticated: () => {
-    const { user, token, initialized } = get();
-    return initialized && !!(user && token);
+    const { user, token } = get();
+    return !!(user && token);
   },
 
-  // Check if user has specific role
   hasRole: (role) => {
     const { user } = get();
     return user?.role === role;

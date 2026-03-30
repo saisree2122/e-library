@@ -1,7 +1,16 @@
-const router = require('express').Router();
-const { auth } = require('../middleware/auth');
-const { rate } = require('../controllers/ratingController');
+const express = require("express");
+const router = express.Router();
 
-router.post('/', auth, rate);
+const authMiddleware = require("../middleware/auth");
+const {
+  rate,
+  getMyRating,
+} = require("../controllers/ratingController");
+
+// Add / update rating
+router.post("/", authMiddleware, rate);
+
+// Get current logged in user's rating for one resource
+router.get("/:resourceId", authMiddleware, getMyRating);
 
 module.exports = router;
